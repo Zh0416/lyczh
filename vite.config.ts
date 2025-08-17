@@ -16,7 +16,7 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   },
-  base: '/lyc/', // 关键配置：确保静态资源路径正确
+  base: '/lyczh/', // 关键配置：确保静态资源路径正确
   build: {
     outDir: 'dist',     // 构建输出目录
     assetsDir: 'assets', // 静态资源存放子目录
