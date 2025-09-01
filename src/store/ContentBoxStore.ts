@@ -17,6 +17,7 @@ interface ContentBoxState {
   meiweitangList: ContentBoxItem[];
   shuiguoList: ContentBoxItem[];
   lingshiList: ContentBoxItem[];
+  isAuthenticated: boolean;
 }
 
 export const useContentBoxStore = defineStore('contentBox', {
@@ -24,9 +25,18 @@ export const useContentBoxStore = defineStore('contentBox', {
     caipingList: [],
     meiweitangList: [],
     shuiguoList: [],
-    lingshiList: []
+    lingshiList: [],
+    isAuthenticated: localStorage.getItem('isLoggedIn') === 'true'
   }),
   actions: {
+    login() {
+      this.isAuthenticated = true;
+      localStorage.setItem('isLoggedIn', 'true');
+    },
+    logout() {
+      this.isAuthenticated = false;
+      localStorage.removeItem('isLoggedIn');
+    },
     addCaipingBox() {
       this.caipingList.push({
         id: Date.now(),

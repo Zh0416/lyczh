@@ -3,8 +3,8 @@
     <!-- 顶部装饰性横幅 -->
     <div class="decorative-banner">
       <div class="banner-content">
-        <i class="fas fa-mug-hot"></i>
-        <span>美味汤品 · 暖心暖胃</span>
+        <i class="fas fa-utensils"></i>
+        <span>美味汤品 · 丰富多样</span>
         <i class="fas fa-heart"></i>
       </div>
     </div>
@@ -14,12 +14,32 @@
     
     <div class="content-container">
       <h1 class="category-title">
-        <i class="fas fa-mug-hot"></i>
+        <i class="fas fa-utensils"></i>
         美味汤品
         <div class="title-decoration"></div>
       </h1>
+
+      <!-- 加载状态 -->
+      <div v-if="loading" class="loading-state">
+        <div class="loading-spinner">
+          <i class="fas fa-spinner fa-spin"></i>
+        </div>
+        <p>正在加载汤品数据...</p>
+      </div>
+
+      <!-- 错误状态 -->
+      <div v-else-if="error" class="error-state">
+        <div class="error-icon">
+          <i class="fas fa-exclamation-triangle"></i>
+        </div>
+        <h3>加载失败</h3>
+        <p>{{ error }}</p>
+        <button @click="loadFoodItems" class="retry-btn">
+          <i class="fas fa-redo"></i> 重新加载
+        </button>
+      </div>
       
-      <div v-if="foodItems.length === 0" class="empty-state">
+      <div v-else-if="foodItems.length === 0" class="empty-state">
         <div class="empty-icon">
           <i class="fas fa-inbox"></i>
         </div>
@@ -33,12 +53,12 @@
       
       <div v-else class="food-grid">
         <div 
-          v-for="item in foodItems" 
-          :key="item.id" 
-          class="food-card"
-          :class="{ 'in-cart': isInCart(item) }"
-          @click="showDetails(item)"
-        >
+            v-for="item in foodItems" 
+            :key="item.id"  
+            class="food-card"
+            :class="{ 'in-cart': isInCart(item) }"
+            @click="showDetails(item)"
+          >
           <div class="card-image">
             <img :src="item.image" :alt="item.name" />
             <div class="card-overlay">
@@ -132,25 +152,54 @@ const foodItems = ref<FoodItem[]>([]);
 const selectedItem = ref<FoodItem | null>(null);
 const itemToDelete = ref<FoodItem | null>(null);
 const shoppingCart = ref<ShoppingCartExpose>();
+const loading = ref(true);
+const error = ref<string | null>(null);
 
 onMounted(() => {
   loadFoodItems();
 });
 
-const loadFoodItems = () => {
-  const storedData = localStorage.getItem('foodItems');
-  if (storedData) {
-    try {
-      const allItems: FoodItem[] = JSON.parse(storedData);
-      // 过滤出美味汤
-      foodItems.value = allItems.filter(item => item.type === '美味汤');
-    } catch (e) {
-      console.error('解析数据失败:', e);
-      foodItems.value = [];
+// 修改后的加载逻辑 - 从后端API获取数据
+const loadFoodItems = async () => {
+  try {
+    loading.value = true;
+    error.value = null;
+    
+    const response = await fetch('https://xuh9vlc120.hzh.sealos.run/get_meiweitang');
+    
+    if (!response.ok) {
+      throw new Error(`HTTP错误! 状态码: ${response.status}`);
     }
+    
+    const result = await response.json();
+    
+    if (result.success && result.data) {
+      // 从API返回的数据中筛选汤品
+      foodItems.value = result.data.filter((item: FoodItem) => item.type === '美味汤');
+    } else {
+      throw new Error(result.error || '获取数据失败');
+    }
+  } catch (e) {
+    console.error('获取汤品数据失败:', e);
+    error.value = (e as Error).message || '网络请求失败';
+    
+    // 失败时尝试从本地存储加载
+    const storedData = localStorage.getItem('foodItems');
+    if (storedData) {
+      try {
+        const allItems: FoodItem[] = JSON.parse(storedData);
+        foodItems.value = allItems.filter(item => item.type === '美味汤');
+        error.value = null; // 清除错误，因为从本地加载成功了
+      } catch (parseError) {
+        console.error('解析本地数据失败:', parseError);
+      }
+    }
+  } finally {
+    loading.value = false;
   }
 };
 
+// 保持其他方法不变
 const isInCart = (item: FoodItem) => {
   return shoppingCart.value?.isInCart(item) || false;
 };
@@ -173,25 +222,47 @@ const confirmDelete = (item: FoodItem) => {
   itemToDelete.value = item;
 };
 
-const deleteItem = () => {
+// 修改后的删除逻辑 - 调用后端API删除数据
+const deleteItem = async () => {
   if (!itemToDelete.value) return;
   
-  const storedData = localStorage.getItem('foodItems');
-  if (storedData) {
-    const allItems: FoodItem[] = JSON.parse(storedData);
-    const updatedItems = allItems.filter(item => item.id !== itemToDelete.value?.id);
+  try {
+    const response = await fetch('https://xuh9vlc120.hzh.sealos.run/delete', {
+      method: 'post',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ id: itemToDelete.value.id })
+    });
     
-    localStorage.setItem('foodItems', JSON.stringify(updatedItems));
-    foodItems.value = updatedItems.filter(item => item.type === '美味汤');
-    
-    shoppingCart.value?.removeFromCart(itemToDelete.value);
-    
-    if (selectedItem.value?.id === itemToDelete.value.id) {
-      selectedItem.value = null;
+    if (!response.ok) {
+      throw new Error(`删除失败! 状态码: ${response.status}`);
     }
     
-    itemToDelete.value = null;
-    showNotification('汤品已删除', 'error');
+    const result = await response.json();
+    
+    if (result.success) {
+      // 从本地列表中移除已删除的项目
+      foodItems.value = foodItems.value.filter(item => item.id !== itemToDelete.value?.id);
+      
+      // 从购物车中移除
+      shoppingCart.value?.removeFromCart(itemToDelete.value);
+      
+      // 关闭详情弹窗（如果正在查看被删除的项目）
+      if (selectedItem.value?.id === itemToDelete.value.id) {
+        selectedItem.value = null;
+      }
+      
+      // 关闭确认弹窗
+      itemToDelete.value = null;
+      
+      showNotification('汤品已删除', 'error');
+    } else {
+      throw new Error(result.error || '删除失败');
+    }
+  } catch (e) {
+    console.error('删除汤品失败:', e);
+    showNotification('删除失败，请重试', 'error');
   }
 };
 
@@ -209,6 +280,69 @@ const showNotification = (message: string, type: 'success' | 'error' = 'success'
 </script>
 
 <style scoped>
+/* 新增的加载和错误状态样式 */
+.loading-state {
+  text-align: center;
+  padding: 60px 20px;
+}
+
+.loading-spinner {
+  font-size: 3rem;
+  color: var(--primary);
+  margin-bottom: 20px;
+}
+
+.loading-state p {
+  color: #666;
+  font-size: 1.2rem;
+}
+
+.error-state {
+  text-align: center;
+  padding: 40px 20px;
+  background: #fff8f8;
+  border-radius: 15px;
+  border: 2px solid #ffebee;
+}
+
+.error-icon {
+  font-size: 3rem;
+  color: #ff4757;
+  margin-bottom: 20px;
+}
+
+.error-state h3 {
+  color: #d32f2f;
+  margin-bottom: 15px;
+}
+
+.error-state p {
+  color: #666;
+  margin-bottom: 25px;
+}
+
+.retry-btn {
+  padding: 12px 25px;
+  background: var(--primary);
+  color: black;
+  border: none;
+  border-radius: 25px;
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: all 0.3s;
+  display: inline-flex;
+  align-items: center;
+}
+
+.retry-btn i {
+  margin-right: 8px;
+}
+
+.retry-btn:hover {
+  background: #ff7f50;
+  transform: translateY(-2px);
+}
+
 /* 修改主题色 */
 :root {
   --primary: #ff9a76;
@@ -238,14 +372,17 @@ const showNotification = (message: string, type: 'success' | 'error' = 'success'
   box-shadow: 0 5px 15px rgba(255, 107, 107, 0.2);
   position: relative;
 }
+.fa-utensils, .fa-heart {
+    font-size: 1.1rem;
+}
 
 .banner-content {
   display: flex;
   align-items: center;
-  color:#FFD700;
+  color:#FFA500;
   font-size: 1.4rem;
   font-weight: 500;
-  
+  text-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 
 .banner-content i {
@@ -594,7 +731,7 @@ const showNotification = (message: string, type: 'success' | 'error' = 'success'
   border-radius: 10px;
   display: flex;
   align-items: center;
-  box-shadow: 0 3px 10px rgba(0,0,0,0.05);
+  box-shadow: 0 3px, 10px rgba(0,0,0,0.05);
   transition: all 0.3s;
 }
 

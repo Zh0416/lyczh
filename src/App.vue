@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- 顶部滚动文字 -->
-    <div class="scrolling-banner">
+    <div class="scrolling-banner" v-if="isAuthenticated">
       <div class="scrolling-text">
         <i class="fas fa-utensils"></i>
         欢迎包被来点餐，快把想要吃的告诉我吧！
@@ -9,31 +9,30 @@
         欢迎包被来点餐，快把想要吃的告诉我吧！
       </div>
     </div>
-    <div class="daohang">
-    <router-link to="/daohang" active-class="active">导航区</router-link>
     
-    <router-link to="/caiping" active-class="active">菜品</router-link>
-    
-    <router-link to="/meiweitang"  active-class="active">美味汤</router-link>
-    
-    <router-link to="/shuiguo" active-class="active">水果</router-link>
-    
-    <router-link to="/lingshi" active-class="active">零食</router-link>
-    <router-link to ="tianjia" active-class="active">添加</router-link>
-    
+    <div class="daohang" v-if="isAuthenticated">
+      <router-link to="/daohang" active-class="active">照片墙</router-link>
+      <router-link to="/caiping" active-class="active">菜品</router-link>
+      <router-link to="/meiweitang" active-class="active">美味汤</router-link>
+      <router-link to="/shuiguo" active-class="active">水果</router-link>
+      <router-link to="/lingshi" active-class="active">零食</router-link>
+      <router-link to="/tianjia" active-class="active">添加</router-link>
     </div>
+    
     <div class="main-content">
-    <router-view></router-view>      
+      <router-view></router-view>      
     </div>
   </div>
-
-  
- 
 </template>
-<script setup lang="ts">
-import { RouterView } from 'vue-router';
 
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useContentBoxStore } from '@/store/ContentBoxStore';
+
+const store = useContentBoxStore();
+const isAuthenticated = computed(() => store.isAuthenticated);
 </script>
+
 <style scoped>
 /* 整体布局 */
 div {
@@ -148,6 +147,4 @@ div {
     animation-duration: 15s;
   }
 }
-</style>
-
-
+</style>npm

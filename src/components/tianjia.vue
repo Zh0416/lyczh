@@ -137,6 +137,12 @@
           </div>
         </div>
       </div>
+       <div class="logout-section">
+      <button @click="handleLogout" class="btn-logout">
+        <i class="fas fa-sign-out-alt"></i>
+        退出登录
+      </button>
+    </div>
     </div>
     
     <!-- 底部装饰 -->
@@ -147,11 +153,22 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue';
 import type { FoodItem } from '@/types/shopping-cart';
+import { useRouter } from 'vue-router';
+import { useContentBoxStore } from '@/store/ContentBoxStore';
+
+const router = useRouter();
+const store = useContentBoxStore();
+
+const handleLogout = () => {
+  store.logout();
+  router.push('/login');
+};
 
 type CategoryType = '菜品' | '美味汤' | '水果' | '零食';
 
 const categories: CategoryType[] = ['菜品', '美味汤', '水果', '零食'];
 const activeCategory = ref<CategoryType | null>(null);
+const isLoading = ref(false); // 添加加载状态
 
 const getCategoryIcon = (category: CategoryType): string => {
   const icons = {
@@ -188,7 +205,8 @@ const handleImageUpload = (event: Event): void => {
   }
 };
 
-const addItem = (): void => {
+// 修改后的添加函数 - 发送到后端
+const addItem = async (): Promise<void> => {
   if (!activeCategory.value) {
     alert('请选择分类！');
     return;
@@ -199,27 +217,54 @@ const addItem = (): void => {
     return;
   }
   
-  // 修改后的存储逻辑 - 使用数组格式
-  const existingData: FoodItem[] = JSON.parse(localStorage.getItem('foodItems') || '[]');
+  isLoading.value = true; // 开始加载
   
-  const newFoodItem: FoodItem = {
-    id: Date.now(),
-    type: activeCategory.value,
-    name: newItem.name,
-    ingredients: newItem.ingredients.split('\n').filter(line => line.trim()),
-    image: newItem.image
-  };
-  
-  // 添加到数组并保存
-  existingData.push(newFoodItem);
-  localStorage.setItem('foodItems', JSON.stringify(existingData));
-  
-  // 重置表单
-  newItem.name = '';
-  newItem.ingredients = '';
-  newItem.image = '';
-  
-  alert(`${activeCategory.value}添加成功！`);
+  try {
+    const foodItem: FoodItem = {
+      id: Date.now(),
+      type: activeCategory.value,
+      name: newItem.name,
+      ingredients: newItem.ingredients.split('\n').filter(line => line.trim()),
+      image: newItem.image
+    };
+    
+    // 发送POST请求到后端
+    const response = await fetch('https://xuh9vlc120.hzh.sealos.run/add', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(foodItem),
+    });
+    
+    if (!response.ok) {
+      throw new Error(`HTTP错误! 状态: ${response.status}`);
+    }
+    
+    const result = await response.json();
+    console.log('添加成功:', result);
+    
+    // 重置表单
+    newItem.name = '';
+    newItem.ingredients = '';
+    newItem.image = '';
+    
+    alert(`${activeCategory.value}添加成功！`);
+  } catch (error) {
+    console.error('添加失败:', error);
+    
+    // 安全的错误消息处理
+    let errorMessage = '添加失败，请检查网络连接后重试';
+    if (error instanceof Error) {
+      errorMessage = `添加失败: ${error.message}`;
+    } else if (typeof error === 'string') {
+      errorMessage = `添加失败: ${error}`;
+    }
+    
+    alert(errorMessage);
+  } finally {
+    isLoading.value = false; // 结束加载
+  }
 };
 </script>
 <style scoped>
@@ -725,5 +770,32 @@ const addItem = (): void => {
   .add-title {
     font-size: 1.8rem;
   }
+}
+.logout-section {
+  margin-top: 30px;
+  padding: 20px;
+  border-top: 1px solid #eee;
+  text-align: center;
+}
+
+.btn-logout {
+  padding: 10px 20px;
+  background: linear-gradient(to right, #ff6b6b, #ee5a52);
+  border: none;
+  border-radius: 8px;
+  color: white;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.btn-logout:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px rgba(255, 107, 107, 0.4);
+}
+
+.btn-logout i {
+  margin-right: 8px;
 }
 </style>
